@@ -1,0 +1,137 @@
+// Ejercicio 3b : Refrigeracion de una pieza metalica (caso evolutivo)
+
+
+// parametros fisicos
+real C = 10.;
+real K = 10.;
+real H1 = 25.;
+real H2 = 25.;
+
+// definicion de la frontera:
+// Gamma0: exterior radio 5 (label=0)
+// Gamma1: interior radio 2 (label=1)
+// Gamma2: 8 agujeros de radio 0.5 en circunferencia de radio 3.5 (label=2)
+int n = 25;
+real Rc = 3.5;
+real rh = 0.5;
+
+border a(t=0,2*pi){ x = 5.*cos(t); y = 5.*sin(t); label=0;};
+border b(t=0,2*pi){ x = 2.*cos(t); y = 2.*sin(t); label=1;};
+
+border c0(t=0,2*pi){ x = Rc*cos(0.*pi/4.) + rh*cos(t); y = Rc*sin(0.*pi/4.) + rh*sin(t); label=2;};
+border c1(t=0,2*pi){ x = Rc*cos(1.*pi/4.) + rh*cos(t); y = Rc*sin(1.*pi/4.) + rh*sin(t); label=2;};
+border c2(t=0,2*pi){ x = Rc*cos(2.*pi/4.) + rh*cos(t); y = Rc*sin(2.*pi/4.) + rh*sin(t); label=2;};
+border c3(t=0,2*pi){ x = Rc*cos(3.*pi/4.) + rh*cos(t); y = Rc*sin(3.*pi/4.) + rh*sin(t); label=2;};
+border c4(t=0,2*pi){ x = Rc*cos(4.*pi/4.) + rh*cos(t); y = Rc*sin(4.*pi/4.) + rh*sin(t); label=2;};
+border c5(t=0,2*pi){ x = Rc*cos(5.*pi/4.) + rh*cos(t); y = Rc*sin(5.*pi/4.) + rh*sin(t); label=2;};
+border c6(t=0,2*pi){ x = Rc*cos(6.*pi/4.) + rh*cos(t); y = Rc*sin(6.*pi/4.) + rh*sin(t); label=2;};
+border c7(t=0,2*pi){ x = Rc*cos(7.*pi/4.) + rh*cos(t); y = Rc*sin(7.*pi/4.) + rh*sin(t); label=2;};
+
+plot(a(4*n) + b(-2*n) + c0(-n) + c1(-n) + c2(-n) + c3(-n) + c4(-n) + c5(-n) + c6(-n) + c7(-n), wait=1);
+
+mesh Th = buildmesh(a(4*n) + b(-2*n) + c0(-n) + c1(-n) + c2(-n) + c3(-n) + c4(-n) + c5(-n) + c6(-n) + c7(-n)); // Mallado
+plot(Th, wait=1);
+
+// espacios de elementos finitos
+fespace Vh(Th,P1);
+Vh u,v,u0;
+
+// -----------------------------------------------------------------
+// APARTADO 2: Problema evolutivo hasta alcanzar el estacionario
+// -----------------------------------------------------------------
+
+// parametros numericos
+real dt,tt; dt=0.1; tt=0.;
+u=15.;
+int imax=150;
+
+// definicion del problema
+problem evol (u,v) =
+          int2d(Th)(C/dt*u*v)
+        + int2d(Th)(K*dx(u)*dx(v)+K*dy(u)*dy(v))
+        + int1d(Th,1)(H1*u*v)
+        + int1d(Th,2)(H2*u*v)
+        - int1d(Th,1)(H1*200.*v)
+        - int1d(Th,2)(H2*15.*v)
+        - int2d(Th)(C/dt*u0*v)
+        + on(0,u=15.);
+
+// bucle de pasos de tiempo
+for(int i=0;i<imax;i++)
+{
+    u0=u;
+    evol;
+    tt+=dt;
+    real dif = sqrt(int2d(Th)((u-u0)^2));
+    cout<<" resultados en el tiempo "<<tt<<" valor maximo de la temperatura u_max ="<<u[].max<<" dif="<<dif<<endl;
+    // dibuja isovalores
+    plot(u,wait=0,fill =1, value=1);
+}
+
+// solucion final en t=T
+plot(u,wait=1,value=1,fill =1);
+
+// -----------------------------------------------------------------
+// APARTADO 3: Solucion estacionaria (t -> infinito)
+// -----------------------------------------------------------------
+Vh uest,vest;
+
+problem estacionario (uest,vest) =
+          int2d(Th)(K*dx(uest)*dx(vest)+K*dy(uest)*dy(vest))
+        + int1d(Th,1)(H1*uest*vest)
+        + int1d(Th,2)(H2*uest*vest)
+        - int1d(Th,1)(H1*200.*vest)
+        - int1d(Th,2)(H2*15.*vest)
+        + on(0,uest=15.);
+
+estacionario;
+
+cout<<" temperatura maxima estacionaria uest_max ="<<uest[].max<<endl;
+Vh errEst = abs(u - uest);
+cout<<" diferencia maxima entre u(T) y uest ="<<errEst[].max<<endl;
+plot(uest,wait=1,value=1,fill =1);
+
+// -----------------------------------------------------------------
+// APARTADO 4: Vector flujo de la solucion estacionaria final
+// -----------------------------------------------------------------
+Vh qx=- K*dx(uest);
+Vh qy=- K*dy(uest);
+plot([qx,qy],wait=1);
+
+// ---------------------------------------------------------------
+// APARTADO 5: Averia en la refrigeracion (H2 = 0.1)
+// ---------------------------------------------------------------
+H2 = 0.1;
+u = uest; // condicion inicial: solucion estacionaria anterior
+tt = 0.;
+dt = 0.1;
+imax = 200;
+
+real Tcrit = 170.;
+real talcanza = -1.;
+
+problem evol2 (u,v) =
+          int2d(Th)(C/dt*u*v)
+        + int2d(Th)(K*dx(u)*dx(v)+K*dy(u)*dy(v))
+        + int1d(Th,1)(H1*u*v)
+        + int1d(Th,2)(H2*u*v)
+        - int1d(Th,1)(H1*200.*v)
+        - int1d(Th,2)(H2*15.*v)
+        - int2d(Th)(C/dt*u0*v)
+        + on(0,u=15.);
+
+for(int i=0;i<imax;i++)
+{
+    u0=u;
+    evol2;
+    tt+=dt;
+    cout<<" [Averia] tiempo "<<tt<<" valor maximo de la temperatura u_max ="<<u[].max<<endl;
+    if (u[].max >= Tcrit && talcanza < 0.)
+    {
+        talcanza = tt;
+        cout<<" >>> Se alcanzan los "<<Tcrit<<" grados en t = "<<talcanza<<" s <<<"<<endl;
+    }
+    plot(u,wait=0,fill =1, value=1);
+}
+
+plot(u,wait=1,value=1,fill =1);
